@@ -1,0 +1,39 @@
+{
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "殺人標題標記器",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "content_scripts": [
+    {
+      "css": [
+        "content.css"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "matches": [
+        "<all_urls>"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "description": "偵測殺人標題（clickbait），在旁邊做記號，讓你一眼看穿、不點。",
+  "manifest_version": 3,
+  "name": "殺人標題標記器",
+  "permissions": [
+    "storage"
+  ],
+  "version": "1.6.0",
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  }
+}

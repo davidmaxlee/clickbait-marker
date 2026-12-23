@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<style>
+  body { width: 240px; margin: 0; padding: 14px 16px; font-family: system-ui, "Noto Sans TC", sans-serif; color: #222; }
+  h1 { font-size: 15px; margin: 0 0 4px; }
+  p { font-size: 12px; color: #666; margin: 0 0 12px; line-height: 1.5; }
+  label { display: flex; align-items: center; gap: 8px; font-size: 13px; padding: 6px 0; cursor: pointer; }
+  input[type="checkbox"] { width: 16px; height: 16px; accent-color: #c0392b; }
+  .count { margin-top: 10px; padding-top: 10px; border-top: 1px solid #eee; font-size: 12px; color: #888; }
+  .custom { margin-top: 10px; padding-top: 10px; border-top: 1px solid #eee; }
+  .custom div { font-size: 12px; color: #666; margin-bottom: 6px; line-height: 1.5; }
+  textarea { width: 100%; box-sizing: border-box; height: 64px; font-size: 12px; font-family: inherit; padding: 6px; border: 1px solid #ddd; border-radius: 6px; resize: vertical; }
+</style>
+</head>
+<body>
+  <h1>☠ 殺人標題標記器</h1>
+  <p>偵測「竟然」「震驚」「一分鐘教會你」「留言領取」這類句式，標上記號。你看穿，就不點。</p>
+  <label><input type="checkbox" id="enabled"> 啟用標記</label>
+  <label><input type="checkbox" id="dim"> 把殺人標題變淡</label>
+  <div class="custom">
+    <div>你自己討厭的句式，一行一個，出現就標（只存在本機）：</div>
+    <textarea id="customWords" placeholder="例如：家人們誰懂啊&#10;這波操作"></textarea>
+  </div>
+  <div class="count" id="count">這一頁標記了 0 個</div>
+  <script src="popup.js"></script>
+</body>
+</html>
