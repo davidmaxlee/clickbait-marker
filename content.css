@@ -1,5 +1,5 @@
 /* 殺人標題標記器 */
-.cbm-badge {
+span.cbm-badge[data-cbm-owned] {
   display: inline-block;
   margin-right: 6px;
   padding: 0 6px;
@@ -22,12 +22,12 @@
 }
 
 /* 變淡：讓眼睛自動跳過，但還看得到（想點還是點得到） */
-.cbm-dim {
+.cbm-marked.cbm-dim {
   opacity: 0.45;
   filter: grayscale(0.7);
   transition: opacity 0.15s ease;
 }
-.cbm-dim:hover {
+.cbm-marked.cbm-dim:hover {
   opacity: 0.85;
   filter: none;
 }

@@ -82,7 +82,6 @@ const RULES = [
 ];
 
 const THRESHOLD = 3;
-const MARK_ATTR = "data-clickbait-marked";
 let enabled = true;
 let dimMode = true;
 let customWords = []; // 使用者在 popup 自訂的討厭句式，一行一個，命中直接標
@@ -100,7 +99,7 @@ reasons.push(label);
 for (const w of customWords) {
 if (w && text.includes(w)) {
 score += THRESHOLD;
-reasons.push("自訂：" + w);
+reasons.push("自訂規則");
 }
 }
 return { score, reasons};
@@ -135,8 +134,7 @@ else if (p.length > 160) out.push(p.slice(0, 160));
 return out;
 }
 
-function bestLine(el) {
-const raw = el.innerText || el.textContent || "";
+function bestLine(raw) {
 let best = null;
 for (const t of segments(raw)) {
 if (t.length < 6) continue;
@@ -146,99 +144,179 @@ if (!best || r.score > best.score) best = { text: t, score: r.score, reasons: r.
 return best;
 }
 
-function mark(el, reasons, score) {
-el.setAttribute(MARK_ATTR, "1");
-el.classList.add("cbm-marked");
-if (dimMode) el.classList.add("cbm-dim");
-el.title = "殺人標題（" + score + " 分）：" + reasons.join("、");
+// Keep ownership by identity. Never replace the page's own tooltip.
+const marks = new Map();
+const badges = new WeakSet();
+const roots = new Set();
+let cache = new WeakMap();
+let timer, walker, dirty = false;
+const excluded = "input,textarea,select,form,[contenteditable]:not([contenteditable=false]),[role=textbox],script,style";
+const host = location.hostname;
+const siteKey = "site:" + host;
 
-const badge = document.createElement("span");
-badge.className = "cbm-badge";
-badge.textContent = "☠ 殺人標題";
-badge.title = el.title;
-// 徽章插在標題前面；若父層不適合就加在元素內開頭
-if (el.parentNode && el.tagName!== "A") {
-el.parentNode.insertBefore(badge, el);
-} else {
-el.insertBefore(badge, el.firstChild);
-}
-badge.dataset.cbmFor = "1";
+function clearMark(el) {
+  const mark = marks.get(el);
+  if (!mark) return;
+  mark.badge.remove();
+  if (!mark.hadDim) el.classList.remove("cbm-dim");
+  if (!mark.hadMark) el.classList.remove("cbm-marked");
+  marks.delete(el);
+  cache.delete(el);
 }
 
-function unmarkAll() {
-document.querySelectorAll("[" + MARK_ATTR + "]").forEach((el) => {
-el.removeAttribute(MARK_ATTR);
-el.classList.remove("cbm-marked", "cbm-dim");
+function mark(el, best) {
+  const badge = document.createElement("span");
+  badges.add(badge);
+  badge.className = "cbm-badge";
+  badge.setAttribute("data-cbm-owned", "");
+  badge.textContent = "☠ 殺人標題";
+  badge.title = "殺人標題（" + best.score + " 分）：" +
+    [...new Set(best.reasons)].join("、");
+  marks.set(el, { badge, hadDim: el.classList.contains("cbm-dim"),
+    hadMark: el.classList.contains("cbm-marked") });
+  el.classList.add("cbm-marked");
+  if (dimMode) el.classList.add("cbm-dim");
+  el.before(badge);
+}
+
+// Bound work even when a candidate contains a large subtree.
+function sample(el) {
+  const tree = document.createTreeWalker(el, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
+    acceptNode(node) {
+      if (node.nodeType === 3) return NodeFilter.FILTER_ACCEPT;
+      return badges.has(node) || node.matches(excluded) || node.hidden
+        ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT;
+    }
+  });
+  let raw = "";
+  for (let i = 0; i < 256 && raw.length < 4096; i++) {
+    const node = tree.nextNode();
+    if (!node) break;
+    if (node.nodeType === 3) raw += node.data.slice(0, 4096 - raw.length);
+    else if (node.matches("br,p,div")) raw += "\n";
+  }
+  return raw;
+}
+
+function check(el) {
+  if (!el.isConnected || !el.matches(SELECTOR) || el.closest(excluded + ",[hidden]") ||
+      el.childElementCount > 8 || el.hidden) {
+    clearMark(el);
+    return;
+  }
+  const raw = sample(el);
+  const previous = cache.get(el);
+  const best = previous?.raw === raw ? previous.best : bestLine(raw);
+  if (!best || best.score < THRESHOLD) clearMark(el);
+  else {
+    // Prefer a matching child to a surrounding card.
+    for (let p = el.parentElement; p; p = p.parentElement) clearMark(p);
+    if (el.querySelector(".cbm-marked")) clearMark(el);
+    else if (!marks.has(el) || previous?.raw !== raw) {
+      clearMark(el);
+      mark(el, best);
+    }
+  }
+  cache.set(el, { raw, best });
+}
+
+function* candidates(root) {
+  if (!root.isConnected) return;
+  const tree = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
+  let node = root;
+  do {
+    yield node;
+    node = tree.nextNode();
+  } while (node && root.contains(node));
+}
+
+function schedule() {
+  if (timer == null && enabled) timer = setTimeout(batch, 32);
+}
+
+function batch() {
+  timer = null;
+  if (!enabled) return;
+  if (dirty) {
+    dirty = false;
+    for (const [el, { badge }] of marks) {
+      if (!el.isConnected || !badge.isConnected || badge.nextSibling !== el) {
+        clearMark(el);
+        if (el.isConnected) roots.add(el);
+      }
+    }
+  }
+  const end = performance.now() + 8;
+  for (let i = 0; i < 300 && performance.now() < end; i++) {
+    if (changed.size && (i % 2 === 0 || (!walker && !roots.size))) {
+      const el = changed.values().next().value;
+      changed.delete(el);
+      check(el);
+      continue;
+    }
+    if (!walker) {
+      if (!roots.size) return;
+      const root = roots.values().next().value;
+      roots.delete(root);
+      walker = candidates(root);
+    }
+    const { done, value } = walker.next();
+    if (done) walker = null;
+    else if (!badges.has(value) && (marks.has(value) || value.matches(SELECTOR))) check(value);
+  }
+  schedule();
+}
+
+const observer = new MutationObserver(records => {
+  for (const record of records) {
+    if (record.type === "childList") {
+      if ([...record.addedNodes, ...record.removedNodes].every(n => badges.has(n))) {
+        if (record.removedNodes.length) {
+          dirty = true;
+        }
+        continue;
+      }
+      if (record.removedNodes.length) dirty = true;
+      for (const n of record.addedNodes) if (n.nodeType === 1) roots.add(n);
+    }
+    const target = record.target.nodeType === 1 ? record.target : record.target.parentElement;
+    if (!target || badges.has(target)) continue;
+    if (record.type === "attributes") roots.add(target);
+    for (let p = target; p; p = p.parentElement) {
+      if (p.matches(SELECTOR) || marks.has(p)) changed.add(p);
+    }
+  }
+  schedule();
 });
-document.querySelectorAll(".cbm-badge").forEach((b) => b.remove());
+
+const changed = new Set();
+let revision = 0;
+async function reload() {
+  const current = ++revision;
+  enabled = false;
+  observer.disconnect();
+  clearTimeout(timer);
+  timer = walker = null;
+  roots.clear();
+  changed.clear();
+  for (const el of marks.keys()) clearMark(el);
+  cache = new WeakMap();
+  const cfg = await cbmSettings.read(host);
+  if (current !== revision || !cfg.enabled || !cfg.allowed) return;
+  enabled = true;
+  dimMode = cfg.dim;
+  customWords = [...new Set(cfg.customWords.split("\n").map(w => w.trim()).filter(Boolean))];
+  observer.observe(document.documentElement, { childList: true, subtree: true,
+    characterData: true, attributes: true, attributeFilter: ["contenteditable", "hidden", "role", "dir", "id", "data-testid"] });
+  roots.add(document.documentElement);
+  schedule();
 }
 
-let markedCount = 0;
-
-function scan(root) {
-if (!enabled) return;
-const els = Array.from((root || document).querySelectorAll(SELECTOR));
-const cands = [];
-for (const el of els) {
-if (el.hasAttribute(MARK_ATTR) || el.closest(".cbm-badge")) continue;
-if (el.childElementCount > 8) continue;
-const best = bestLine(el);
-if (best && best.score >= THRESHOLD) cands.push({ el, best });
-}
-cands.sort((a, b) => a.best.text.length - b.best.text.length);
-for (const { el, best } of cands) {
-if (el.closest("[" + MARK_ATTR + "]")) continue;
-if (el.querySelector("[" + MARK_ATTR + "]")) continue;
-mark(el, best.reasons, best.score);
-markedCount++;
-}
-chrome.runtime.sendMessage({ type: "cbm-count", count: markedCount }).catch(() => {});
-}
-
-// 動態載入的內容（FB / YouTube / 無限捲動）也要掃
-let pending = null;
-const observer = new MutationObserver((mutations) => {
-if (!enabled) return;
-if (pending) return;
-pending = setTimeout(() => {
-pending = null;
-scan(document);
-}, 600);
+chrome.runtime.onMessage.addListener((msg, sender, reply) => {
+  if (msg?.type === "cbm-ask") reply({ host, count: marks.size });
 });
-
-function start() {
-scan(document);
-observer.observe(document.body, { childList: true, subtree: true});
-}
-
-chrome.storage.sync.get({ enabled: true, dim: true, customWords: "" }, (cfg) => {
-enabled = cfg.enabled;
-dimMode = cfg.dim;
-customWords = String(cfg.customWords || "").split("\n").map((s) => s.trim()).filter(Boolean);
-if (enabled && document.body) start();
-else if (enabled) document.addEventListener("DOMContentLoaded", start);
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === "local" && ["enabled", "dim", "customWords", "onlyListed", siteKey].some(k => k in changes)) reload();
 });
-
-chrome.runtime.onMessage.addListener((msg) => {
-if (msg.type === "cbm-ask") {
-chrome.runtime.sendMessage({ type: "cbm-count", count: markedCount }).catch(() => {});
-}
-});
-
-chrome.storage.onChanged.addListener((changes) => {
-if (changes.enabled) {
-enabled = changes.enabled.newValue;
-if (enabled) { markedCount = 0; start();}
-else { observer.disconnect(); unmarkAll(); markedCount = 0;}
-}
-if (changes.dim) {
-dimMode = changes.dim.newValue;
-document.querySelectorAll(".cbm-marked").forEach((el) =>
-el.classList.toggle("cbm-dim", dimMode));
-}
-if (changes.customWords) {
-customWords = String(changes.customWords.newValue || "").split("\n").map((s) => s.trim()).filter(Boolean);
-if (enabled) { unmarkAll(); markedCount = 0; scan(document); }
-}
-});
+reload();
 })();
