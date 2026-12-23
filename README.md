@@ -89,11 +89,11 @@ Local-only Chrome extension that marks clickbait headlines for Taiwanese users �
 
 ## 測試與發版
 
-使用 Node.js 18 以上執行 `node tests/check.cjs` 和 `node tests/dynamic.cjs`。使用 `python3 scripts/package.py` 在 dist 產生版本 ZIP 和 SHA-256 校驗檔。詳見 [安全回報及發版檢查](SECURITY.md)。
+使用 Node.js 18 以上執行 `node tests/check.cjs`、`node tests/dynamic.cjs` 和 `node tests/popup.cjs`。使用 `python3 scripts/package.py` 在 dist 產生版本 ZIP 和 SHA-256 校驗檔。詳見 [安全回報及發版檢查](SECURITY.md)。
 
 ## 已知限制
 
-- 每個候選元素最多取前 256 個通過篩選的節點、4096 個 UTF-16 單位。大型卡片後段可能漏標。分批掃描時，面板顯示開啟當下的數量。
+- 每個候選元素最多取前 256 個通過篩選的節點、4096 個 UTF-16 單位。大型卡片後段可能漏標。面板開啟時每半秒更新目前分頁的標記數，已移除的標記不計入。
 
 - 句式比對不懂意思：沒寫進規則的講法會漏，正常文章疊了兩個把戲詞也可能誤標。
 - 有些媒體的可議之處不在句式而在選材與包裝（例如把匿名論壇貼文搬運成新聞），這支外掛抓不到——那需要讀者自己的判斷。

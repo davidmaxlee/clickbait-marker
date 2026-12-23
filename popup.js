@@ -4,15 +4,32 @@ const statusLine = byId("status");
 const controls = [...document.querySelectorAll("input,textarea,button")];
 controls.forEach(control => control.disabled = true);
 
-async function currentPage() {
-  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  if (tab?.id == null) return;
-  return chrome.tabs.sendMessage(tab.id, { type: "cbm-ask" }, { frameId: 0 });
+function showCount(page) {
+  const label = page && Number.isInteger(page.count) && page.count >= 0
+    ? "這一頁標記了 " + page.count + " 個"
+    : "此頁暫時無法計數";
+  if (byId("count").textContent !== label) byId("count").textContent = label;
 }
 
 async function init() {
-  const page = await currentPage().catch(() => null);
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  // Only ask the original tab's top frame while this popup exists.
+  async function snapshot() {
+    if (tab?.id == null) return null;
+    return chrome.tabs.sendMessage(tab.id, { type: "cbm-ask" }, { frameId: 0 })
+      .catch(() => null);
+  }
+  const page = await snapshot();
   const host = page?.host || "";
+  showCount(page);
+  if (host) {
+    async function refresh() {
+      const next = await snapshot();
+      showCount(next?.host === host ? next : null);
+      setTimeout(refresh, 500);
+    }
+    setTimeout(refresh, 500);
+  }
   let cfg = await cbmSettings.read(host);
   function render() {
     for (const key of ["enabled", "dim", "onlyListed"]) byId(key).checked = cfg[key];
@@ -23,14 +40,12 @@ async function init() {
   }
   controls.forEach(control => control.disabled = false);
   render();
-  byId("count").textContent = host ? "開啟面板時，這一頁標記了 " + page.count + " 個" : "";
   byId("customWords").value = cfg.customWords;
   async function save(key, value) {
     try {
       if (value === undefined) await local.remove(key);
       else await local.set({ [key]: value });
       statusLine.textContent = "已儲存到本機";
-      byId("count").textContent = "";
       if (key !== "customWords") {
         cfg = await cbmSettings.read(host);
         render();
@@ -56,4 +71,4 @@ async function init() {
     }
   };
 }
-init().catch(() => { statusLine.textContent = "無法讀取設定，請重新開啟面板。"; });
+init().catch(() => { showCount(null); statusLine.textContent = "無法讀取設定，請重新開啟面板。"; });

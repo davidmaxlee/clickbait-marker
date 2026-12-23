@@ -4,6 +4,6 @@
 
 # 發版檢查
 
-執行 node tests/check.cjs 與 node tests/dynamic.cjs。兩者以模擬環境驗證，不取代 Chrome 實測。
+執行 node tests/check.cjs 、node tests/dynamic.cjs 與 node tests/popup.cjs。三者以模擬環境驗證，不取代 Chrome 實測。
 
 在獨立 Chrome 使用者設定檔中載入未封裝版本，確認首次標記、無限捲動、內文替換、停用還原、網站例外和重新開機後設定。另用同一路徑從舊版升級，確認停用狀態及自訂詞保留，測試取消清除舊同步資料。用開發人員工具確認無外掛主動發出的網路請求。檢查封裝檔只含執行所需檔案、授權與說明，將 ZIP 和校驗檔一起發布。
